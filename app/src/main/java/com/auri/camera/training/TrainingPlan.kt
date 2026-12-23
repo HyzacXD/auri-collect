@@ -7,10 +7,10 @@ import kotlin.math.max
 import kotlin.math.min
 
 /** What the shutter of Auri Collect records. */
-enum class TrainingKind(val file: String, val title: String, val hint: String) {
-    SCENE("scene", "TRIPOD SCENE", "Phone on something steady"),
-    SHAKE("shake", "HANDHELD", "Hold the phone as always"),
-    DARK("dark", "LENS COVERED", "Camera down on a table")
+enum class TrainingKind(val file: String, val title: String, val hint: String, val starting: String, val saving: String) {
+    SCENE("scene", "TRIPOD SCENE", "Phone on something steady", "Starting, let go of the phone", "Saving, you can move the phone"),
+    SHAKE("shake", "HANDHELD", "Hold the phone as always", "Keep holding and aiming", "Got it, saving"),
+    DARK("dark", "LENS COVERED", "Camera down on a table", "Starting, keep the lens covered", "Saving, you can pick up the phone")
 }
 
 /** Exposures and how many frames of each. */

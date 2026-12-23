@@ -19,8 +19,8 @@ android {
         manifestPlaceholders["appLabel"] = if (collector) "Auri Collect" else "@string/app_name"
         minSdk = 29
         targetSdk = 35
-        versionCode = 20011
-        versionName = if (collector) "collect 1" else "1.1.0-beta4"
+        versionCode = if (collector) 20012 else 20011
+        versionName = if (collector) "collect 2" else "1.1.0-beta4"
         // Decides which file of a release is an update for this app
         buildConfigField("boolean", "SNAPDRAGON", providers.gradleProperty("auri.snapdragon").isPresent.toString())
 
@@ -33,7 +33,10 @@ android {
     }
 
     // Auri Collect only records: none of the networks, and small enough to send around
-    if (providers.gradleProperty("auri.collector").isPresent) sourceSets["release"].manifest.srcFile("src/collector/AndroidManifest.xml")
+    if (providers.gradleProperty("auri.collector").isPresent) sourceSets["release"].apply {
+        manifest.srcFile("src/collector/AndroidManifest.xml")
+        res.srcDir("src/collector/res")
+    }
     if (providers.gradleProperty("auri.collector").isPresent) androidResources {
         ignoreAssetsPatterns += listOf("!*.onnx", "!*.onnx_data", "!iro_night_denoise_f16.bin", "!m9_distill_weights.bin", "!models_bundled")
     }
