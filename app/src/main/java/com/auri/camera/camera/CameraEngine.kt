@@ -1107,17 +1107,17 @@ class CameraEngine(
         if (app.cacheDir.usableSpace < TRAINING_SPACE) throw IOException("Free up 2 GB of storage first")
         val kind = _trainingKind.value
         val scene = TrainingScene(kind, t, _status.value.lensTag)
-        tellTraining("Starting, let go of the phone", 0.02)
+        tellTraining(kind.starting, 0.02)
         val done = when (kind) {
             TrainingKind.SCENE -> recordScene(scene, t)
             TrainingKind.SHAKE -> recordShake(scene)
             TrainingKind.DARK -> recordDark(scene, t)
         }
         feedback.haptic(Haptic.MEDIUM)
-        tellTraining("Saving, you can move the phone", 0.7)
+        tellTraining(kind.saving, 0.7)
         val size = withContext(Dispatchers.Default) {
             val time = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(java.util.Date())
-            scene.save(app, time) { tellTraining("Saving, you can move the phone", 0.7 + 0.3 * it) }
+            scene.save(app, time) { tellTraining(kind.saving, 0.7 + 0.3 * it) }
         }
         toast("$done · ${kind.title.lowercase()} ${TrainingScene.count(app, kind)} · ${size / 1_000_000} MB")
         Log.i(TAG, "training $kind: $done, $size bytes")
@@ -1172,7 +1172,7 @@ class CameraEngine(
     private suspend fun recordShake(scene: TrainingScene): String {
         val held = holdFocus(700)
         try {
-            tellTraining("Keep holding", 0.2)
+            tellTraining(TrainingKind.SHAKE.starting, 0.2)
             trainingFrames(exposure.let { Exposure(min(it.sec, 0.1), it.iso) }, TrainingPlan.BURST, ois = true).forEach(scene::add)
         } finally {
             withContext(NonCancellable) { if (held) releaseFocus() }
