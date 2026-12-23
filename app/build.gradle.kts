@@ -19,8 +19,8 @@ android {
         manifestPlaceholders["appLabel"] = if (collector) "Auri Collect" else "@string/app_name"
         minSdk = 29
         targetSdk = 35
-        versionCode = if (collector) 20012 else 20011
-        versionName = if (collector) "collect 2" else "1.1.0-beta4"
+        versionCode = if (collector) 20013 else 20011
+        versionName = if (collector) "collect 3" else "1.1.0-beta4"
         // Decides which file of a release is an update for this app
         buildConfigField("boolean", "SNAPDRAGON", providers.gradleProperty("auri.snapdragon").isPresent.toString())
 

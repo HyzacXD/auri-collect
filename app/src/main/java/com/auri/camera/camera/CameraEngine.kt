@@ -1139,7 +1139,10 @@ class CameraEngine(
         // The tap itself shakes the phone
         delay(2_000)
         withTimeoutOrNull(6_000) { level.first { it.isTripodSteady } } ?: throw IOException("The phone moves. Put it on something steady")
+        // The viewfinder must hold the lens still as well: it runs again before the last frame of a burst is taken
+        updateBase { it.copy(oisOff = true) }
         val held = holdFocus(1_500)
+        delay(500)
         try {
             val plan = TrainingPlan.of(exposure, t.info.limits)
             if (plan.noisy.isEmpty()) throw IOException("Too bright here for noisy frames")
@@ -1164,11 +1167,12 @@ class CameraEngine(
             for (step in plan.noisy) take(step.exposure, step.frames) { it.forEach(scene::add) }
             clean()
         } finally {
+            updateBase { it.copy(oisOff = false) }
             withContext(NonCancellable) { if (held) releaseFocus() }
         }
         val change = withContext(Dispatchers.Default) { scene.compare() }
-        Log.i(TAG, "training: $change")
-        return if (change.isStill) "Scene saved" else "Something moved or the light changed, better record it again"
+        Log.i(TAG, "training: $change, jumped ${scene.jumped}")
+        return if (change.isStill && !scene.jumped) "Scene saved" else "Something moved or the light changed, better record it again"
     }
 
     private suspend fun recordShake(scene: TrainingScene): String {

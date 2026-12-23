@@ -39,6 +39,10 @@ class TrainingScene(private val kind: TrainingKind, private val traits: CameraTr
     private var height = 0
     private var change: SceneChange? = null
 
+    /** Whether a clean frame shows the picture in another place than the first. */
+    var jumped = false
+        private set
+
     @Throws(IOException::class)
     private fun meta(f: Frame): RawMeta = RawMetaFactory.fromCamera2(traits.chars, f.result) ?: throw IOException("This lens does not describe its RAW")
 
@@ -53,12 +57,19 @@ class TrainingScene(private val kind: TrainingKind, private val traits: CameraTr
     inner class Averaging {
         private var sum: FrameAverage? = null
         private var first: RawMeta? = null
+        private var start: ShortArray? = null
 
         @Throws(IOException::class)
         fun add(f: Frame) {
             val raw = f.raw ?: return
             sized(raw)
             val m = first ?: meta(f).also { first = it }
+            if (kind == TrainingKind.SCENE) {
+                // The lens of some phones jumps between frames. Both halves then hold the same double picture, so [compare] cannot see it
+                val now = bands(raw)
+                val then = start ?: now.also { start = it }
+                if (!SceneChange.between(then, now, width, now.size / width, m.blackLevel.average().toFloat(), m.whiteLevel).isStill) jumped = true
+            }
             (sum ?: FrameAverage(width, height, m.whiteLevel).also { sum = it }).add { y, line -> raw.row(y, line) }
         }
 
@@ -67,6 +78,18 @@ class TrainingScene(private val kind: TrainingKind, private val traits: CameraTr
             val s = sum ?: throw IOException("No frames arrived")
             means += Mean(s.finish(), first!!, s.count, s.scale)
         }
+    }
+
+    /** Every fourth band of rows. */
+    private fun bands(raw: RawPixels): ShortArray {
+        val rows = (0 until height).filter { it / SceneChange.BLOCK % 4 == 0 }
+        val out = ShortArray(rows.size * width)
+        val line = ShortArray(width)
+        for ((i, y) in rows.withIndex()) {
+            raw.row(y, line)
+            line.copyInto(out, i * width)
+        }
+        return out
     }
 
     /** Keeps [f] itself. */
@@ -204,7 +227,7 @@ class TrainingScene(private val kind: TrainingKind, private val traits: CameraTr
             put("pieces", JSONArray().also { all -> pieces.forEach { all.put(JSONArray(listOf(it.x, it.y, it.width, it.height))) } })
             if (kind == TrainingKind.SHAKE) put("smaller", SMALLER)
             traits.rawActive?.let { put("active", JSONArray(listOf(it.left, it.top, it.right, it.bottom))) }
-            change?.let { put("light", it.light.toDouble()).put("moved", it.moved.toDouble()).put("still", it.isStill) }
+            change?.let { put("light", it.light.toDouble()).put("moved", it.moved.toDouble()).put("still", it.isStill && !jumped).put("jumped", jumped) }
             put("wb", list(m.wbGains))
             put("ccm", list(m.colorCorrectionTransform))
             put("neutral", list(m.asShotNeutral))

@@ -149,7 +149,7 @@ data class SceneChange(
     val isStill get() = moved < 0.02f && abs(light - 1) < 0.05f
 
     companion object {
-        private const val BLOCK = 16
+        const val BLOCK = 16
 
         /** [black] and [white] in the scale of the frames. */
         fun between(

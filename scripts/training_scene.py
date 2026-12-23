@@ -70,6 +70,9 @@ def scene(r, path, preview):
     m = i["means"][0]
     print(f"  {'still' if i['still'] else 'NOT STILL'} (light x{i['light']:.3f}, moved {i['moved']:.2%}), {len(i['pieces'])} pieces, "
           f"clean ISO {m['iso']:.0f} {m['ns'] / 1e6:.1f} ms, burnt out {np.mean(clean > 0.98):.1%}")
+    jumps = jumped(r)
+    if jumps:
+        print(f"  UNUSABLE: the lens jumped in {', '.join(jumps)}; the clean picture is a double one (Auri Collect 2 on some phones)")
     groups = {}
     for f, p in r.frames():
         n = np.stack(p)
@@ -93,7 +96,20 @@ def scene(r, path, preview):
         out = Path(path).with_suffix(".jpg")
         Image.fromarray((both * 255).astype(np.uint8)).save(out, quality=90)
         print(f"  clean | noisy: {out}")
-    return i["still"]
+    return i["still"] and not jumps
+
+
+def jumped(r):
+    """Noisy frames whose picture lies elsewhere than in most frames of the same exposure."""
+    groups = {}
+    for f, p in r.frames():
+        small = np.stack([x.reshape(x.shape[0] // 32, 32, x.shape[1] // 32, 32).mean((1, 3)) for x in p])
+        groups.setdefault((f["iso"], f["ns"]), []).append((f["name"], small))
+    out = []
+    for v in groups.values():
+        usual = np.median([s for _, s in v], 0)
+        out += [name for name, s in v if np.mean(np.abs((s + 0.005) / (usual + 0.005) - 1) > 0.05) > 0.03]
+    return out
 
 
 def shift(a, b):
