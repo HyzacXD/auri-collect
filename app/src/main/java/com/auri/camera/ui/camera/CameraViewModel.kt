@@ -12,6 +12,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.geometry.Offset
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.auri.camera.BuildConfig
 import com.auri.camera.AuriApplication
 import com.auri.camera.CrashReport
 import com.auri.camera.aperture.ApertureEngine
@@ -170,8 +171,8 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
     private var npuTrial: Job? = null
 
     fun startCamera() {
-        tryNpuLater()
-        val findFullRes = engine.wantsFullResTrial
+        if (!BuildConfig.COLLECTOR) tryNpuLater()
+        val findFullRes = !BuildConfig.COLLECTOR && engine.wantsFullResTrial
         val now = SystemClock.elapsedRealtime()
         if (!isLocked && updateSearch?.isActive != true && lookedForUpdateAt.let { it == null || now - it > 3_600_000 }) {
             lookedForUpdateAt = now
@@ -385,7 +386,7 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
     // --- modes and settings
 
     private fun change(m: CaptureMode) {
-        if (m == mode) return
+        if (m == mode || BuildConfig.COLLECTOR) return
         if (engine.capture.value.let { it.isCapturing && !stopsOnShutter(it) }) return
         mode = m
         stopTimer()

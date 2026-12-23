@@ -40,6 +40,9 @@ import com.auri.camera.model.RenderParams
 import com.auri.camera.raw.RawCapturePolicy
 import com.auri.camera.raw.RawDeveloper
 import com.auri.camera.raw.RawSuperRes
+import com.auri.camera.training.TrainingKind
+import com.auri.camera.training.TrainingPlan
+import com.auri.camera.training.TrainingScene
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -668,7 +671,8 @@ class CameraEngine(
     private fun capture(m: CaptureMode) {
         if (night != null) return finishNight()
         if (longRun != null) return finishLongExposure()
-        if (m == CaptureMode.FAST || m == CaptureMode.NORMAL) {
+        val training = collects(m)
+        if (!training && (m == CaptureMode.FAST || m == CaptureMode.NORMAL)) {
             single(m, isBurst = false)
             return
         }
@@ -680,7 +684,7 @@ class CameraEngine(
         if (!gate.tryExclusive()) return
         specialJob = scope.launch {
             try {
-                when (m) {
+                if (training) runTraining() else when (m) {
                     CaptureMode.NIGHT -> runNight()
                     CaptureMode.LONG_EXP -> runLongExposure()
                     CaptureMode.DOUBLE_EXP -> runDoubleExposure()
@@ -820,7 +824,7 @@ class CameraEngine(
     }
 
     fun startBurstCapture(m: CaptureMode) {
-        if (m != CaptureMode.NORMAL && m != CaptureMode.FAST) return triggerCapture(m)
+        if (m != CaptureMode.NORMAL && m != CaptureMode.FAST || collects(m)) return triggerCapture(m)
         onCamera {
             if (gate.isExclusive || !link.isRunning || trial?.isActive == true) return@onCamera
             stopBurst()
@@ -1078,6 +1082,119 @@ class CameraEngine(
         val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size, o)
         return if (o.outWidth > 0) Size(o.outWidth, o.outHeight) else null
+    }
+
+    // --- training scenes
+
+    private fun collects(m: CaptureMode) = (m == CaptureMode.NORMAL || m == CaptureMode.FAST) && settings.collectTraining.value
+
+    private val _trainingKind = MutableStateFlow(TrainingKind.SCENE)
+    val trainingKind: StateFlow<TrainingKind> = _trainingKind.asStateFlow()
+
+    /** Light that still counts as a covered lens, 0..1. Tests cannot cover theirs. */
+    internal var darkLimit = 0.01f
+
+    fun nextTrainingKind() {
+        if (!_capture.value.isCapturing) _trainingKind.update { TrainingKind.entries[(it.ordinal + 1) % TrainingKind.entries.size] }
+    }
+
+    /** Makes one recording of the chosen kind, see [TrainingScene]. */
+    private suspend fun runTraining() {
+        val t = checkNotNull(link.traits)
+        if (!rawUsable()) throw IOException("No RAW here: choose a lens button without extra zoom")
+        if (!t.info.hasManualSensor) throw IOException("This lens has no manual exposure")
+        if (rawBytes() > TRAINING_RAW) throw IOException("This lens's RAW is too large for training scenes")
+        if (app.cacheDir.usableSpace < TRAINING_SPACE) throw IOException("Free up 2 GB of storage first")
+        val kind = _trainingKind.value
+        val scene = TrainingScene(kind, t, _status.value.lensTag)
+        tellTraining("Starting, let go of the phone", 0.02)
+        val done = when (kind) {
+            TrainingKind.SCENE -> recordScene(scene, t)
+            TrainingKind.SHAKE -> recordShake(scene)
+            TrainingKind.DARK -> recordDark(scene, t)
+        }
+        feedback.haptic(Haptic.MEDIUM)
+        tellTraining("Saving, you can move the phone", 0.7)
+        val size = withContext(Dispatchers.Default) {
+            val time = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(java.util.Date())
+            scene.save(app, time) { tellTraining("Saving, you can move the phone", 0.7 + 0.3 * it) }
+        }
+        toast("$done · ${kind.title.lowercase()} ${TrainingScene.count(app, kind)} · ${size / 1_000_000} MB")
+        Log.i(TAG, "training $kind: $done, $size bytes")
+    }
+
+    private fun tellTraining(label: String, progress: Double) = _capture.update { it.copy(isCapturing = true, label = label, progress = progress) }
+
+    /** RAW frames with [x], all of them or none. */
+    private suspend fun trainingFrames(x: Exposure, count: Int, ois: Boolean = false): List<Frame> {
+        val controls = base.copy(exposure = x, aeLock = true, awbLock = true, oisOff = !ois, torch = false)
+        val frames = expose(List(count) { StillSpec(false, true, StillQuality.MERGE, controls, 0) }).filter { it.raw != null }
+        if (frames.size < count) throw IOException("The camera lost frames. Try again")
+        return frames
+    }
+
+    private suspend fun recordScene(scene: TrainingScene, t: CameraTraits): String {
+        // The tap itself shakes the phone
+        delay(2_000)
+        withTimeoutOrNull(6_000) { level.first { it.isTripodSteady } } ?: throw IOException("The phone moves. Put it on something steady")
+        val held = holdFocus(1_500)
+        try {
+            val plan = TrainingPlan.of(exposure, t.info.limits)
+            if (plan.noisy.isEmpty()) throw IOException("Too bright here for noisy frames")
+            Log.i(TAG, "training: clean ${plan.clean}, noisy ${plan.noisy.map { it.exposure to it.frames }}")
+            var done = 0
+            suspend fun take(x: Exposure, count: Int, use: suspend (List<Frame>) -> Unit) {
+                var left = count
+                while (left > 0) {
+                    val n = min(IN_FLIGHT, left)
+                    use(trainingFrames(x, n))
+                    left -= n
+                    done += n
+                    tellTraining("Hands off · Frame $done of ${plan.frames}", 0.7 * done / plan.frames)
+                }
+            }
+            suspend fun clean() {
+                val half = scene.Averaging()
+                take(plan.clean, TrainingPlan.CLEAN_HALF) { withContext(Dispatchers.Default) { it.forEach(half::add) } }
+                withContext(Dispatchers.Default) { half.finish() }
+            }
+            clean()
+            for (step in plan.noisy) take(step.exposure, step.frames) { it.forEach(scene::add) }
+            clean()
+        } finally {
+            withContext(NonCancellable) { if (held) releaseFocus() }
+        }
+        val change = withContext(Dispatchers.Default) { scene.compare() }
+        Log.i(TAG, "training: $change")
+        return if (change.isStill) "Scene saved" else "Something moved or the light changed, better record it again"
+    }
+
+    private suspend fun recordShake(scene: TrainingScene): String {
+        val held = holdFocus(700)
+        try {
+            tellTraining("Keep holding", 0.2)
+            trainingFrames(exposure.let { Exposure(min(it.sec, 0.1), it.iso) }, TrainingPlan.BURST, ois = true).forEach(scene::add)
+        } finally {
+            withContext(NonCancellable) { if (held) releaseFocus() }
+        }
+        return "Hand shake saved"
+    }
+
+    private suspend fun recordDark(scene: TrainingScene, t: CameraTraits): String {
+        val steps = TrainingPlan.dark(t.info.limits)
+        delay(2_000)
+        for ((i, x) in steps.withIndex()) {
+            val mean = scene.Averaging()
+            repeat(2) { round ->
+                val frames = trainingFrames(x, IN_FLIGHT)
+                if (scene.light(frames[0]) > darkLimit) throw IOException("Still too bright: cover the lens completely")
+                withContext(Dispatchers.Default) { frames.forEach(mean::add) }
+                if (round == 0) frames.forEach(scene::add)
+            }
+            withContext(Dispatchers.Default) { mean.finish() }
+            tellTraining("Keep it covered · ${i + 1} of ${steps.size}", 0.7 * (i + 1) / steps.size)
+        }
+        return "Dark frames saved"
     }
 
     // --- night
@@ -1367,6 +1484,9 @@ class CameraEngine(
         const val FRONT_ZOOM = 10.0
         val MACRO_ZOOM = 0.5..3.0
         const val IN_FLIGHT = 4
+        /** 30 megapixels. */
+        const val TRAINING_RAW = 60_000_000L
+        const val TRAINING_SPACE = 2_000_000_000L
         const val READY_LIMIT = 3_000L
         const val SHOTS_LIMIT = 3_000L
         const val FIRST_PICTURE = 2_500L

@@ -30,3 +30,4 @@ signing.properties
 /app/src/androidTest/assets/leica_engine/m9_distill.onnx
 /app/src/androidTest/java/com/auri/camera/engine/M9DistillEquivalenceInstrumentedTest.kt
 /app/src/test/java/com/auri/camera/raw/ProbeDngLocalTest.kt
+__pycache__/

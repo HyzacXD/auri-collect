@@ -12,11 +12,15 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.auri.camera"
+        // -Pauri.collector: an app of its own next to Auri, whose shutter records training scenes
+        val collector = providers.gradleProperty("auri.collector").isPresent
+        applicationId = if (collector) "com.auri.collect" else "com.auri.camera"
+        buildConfigField("boolean", "COLLECTOR", collector.toString())
+        manifestPlaceholders["appLabel"] = if (collector) "Auri Collect" else "@string/app_name"
         minSdk = 29
         targetSdk = 35
         versionCode = 20011
-        versionName = "1.1.0-beta4"
+        versionName = if (collector) "collect 1" else "1.1.0-beta4"
         // Decides which file of a release is an update for this app
         buildConfigField("boolean", "SNAPDRAGON", providers.gradleProperty("auri.snapdragon").isPresent.toString())
 
@@ -26,6 +30,12 @@ android {
             // x86_64 is only for the emulator: -Pauri.phoneOnly leaves it out of a release
             abiFilters += if (providers.gradleProperty("auri.phoneOnly").isPresent) listOf("arm64-v8a") else listOf("arm64-v8a", "x86_64")
         }
+    }
+
+    // Auri Collect only records: none of the networks, and small enough to send around
+    if (providers.gradleProperty("auri.collector").isPresent) sourceSets["release"].manifest.srcFile("src/collector/AndroidManifest.xml")
+    if (providers.gradleProperty("auri.collector").isPresent) androidResources {
+        ignoreAssetsPatterns += listOf("!*.onnx", "!*.onnx_data", "!iro_night_denoise_f16.bin", "!m9_distill_weights.bin", "!models_bundled")
     }
 
     signingConfigs {
@@ -88,6 +98,9 @@ android {
             // LiteRT looks for the NPU libraries by file name in the app's library folder, so they must be unpacked
             useLegacyPackaging = true
             // Backends and DSP generations that LiteRT does not use here
+            if (providers.gradleProperty("auri.collector").isPresent) {
+                excludes += listOf("**/libonnxruntime*.so", "**/libxeno_native.so", "**/libface_detector*.so", "**/libLiteRt*.so", "**/libneuron*.so", "**/libQnn*.so")
+            }
             excludes += listOf("**/libQnnGpu.so", "**/libQnnDsp*.so", "**/libQnnHtpV85*.so")
         }
         resources {

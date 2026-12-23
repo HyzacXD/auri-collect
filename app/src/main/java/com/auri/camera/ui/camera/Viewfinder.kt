@@ -86,6 +86,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastAll
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.auri.camera.BuildConfig
 import com.auri.camera.camera.CameraEngine
 import com.auri.camera.camera.CameraStatus
 import com.auri.camera.camera.PhysicalLensKind
@@ -93,6 +94,7 @@ import com.auri.camera.model.CaptureMode
 import com.auri.camera.model.DeviceCaptureOrientation
 import com.auri.camera.model.XPanTheme
 import com.auri.camera.ui.common.LocalUiFeedback
+import com.auri.camera.ui.common.tap
 import com.auri.camera.ui.common.white
 import com.auri.camera.ui.overlay.FilmDevelopOverlay
 import com.auri.camera.ui.overlay.HqOverlay
@@ -128,6 +130,7 @@ internal fun Viewfinder(vm: CameraViewModel, width: Dp, height: Dp, onAskPermiss
                 vm.manual.ev, Modifier.align(Alignment.CenterEnd).padding(end = 6.dp).size(48.dp, minOf(168.dp, height * 0.65f))
             ) { vm.change(vm.manual.copy(ev = it)) }
         }
+        Training(vm, capturing, status, Modifier.align(Alignment.TopCenter))
         ZoomHud(vm, Modifier.align(Alignment.BottomCenter))
         IntroLabel(vm, Modifier.align(Alignment.BottomCenter))
         status.problem?.let {
@@ -136,6 +139,25 @@ internal fun Viewfinder(vm: CameraViewModel, width: Dp, height: Dp, onAskPermiss
                 Color.White, 12.sp, fontWeight = FontWeight.SemiBold
             )
         }
+    }
+}
+
+/** Says what the shutter records for training, and how far it is. A tap chooses the next kind. */
+@Composable
+private fun Training(vm: CameraViewModel, capturing: Boolean, status: CameraStatus, modifier: Modifier) {
+    val on by vm.settings.collectTraining.collectAsStateWithLifecycle()
+    if (!on || !status.isRunning || !ScreenRules.isStandard(vm.mode)) return
+    val label by remember { vm.engine.capture.map { it.label }.distinctUntilChanged() }.collectAsStateWithLifecycle("")
+    val kind by vm.engine.trainingKind.collectAsStateWithLifecycle()
+    val usable = status.hasRaw && status.canExposeManually
+    Column(
+        modifier.padding(top = 34.dp).background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(16.dp)).tap(!capturing, onClick = vm.engine::nextTrainingKind)
+            .padding(horizontal = 16.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(if (capturing) label else kind.title, color = XPanTheme.orange, fontSize = 13.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        if (!capturing) Text(
+            if (usable) "${kind.hint} · Tap here to switch" else "This lens or zoom gives no RAW", color = white(0.8f), fontSize = 11.sp, textAlign = TextAlign.Center
+        )
     }
 }
 
@@ -170,11 +192,12 @@ private fun PermissionPanel(status: CameraStatus, onAsk: () -> Unit, onLab: () -
     Icon(Icons.Filled.PhotoCamera, null, Modifier.size(40.dp), XPanTheme.orange)
     Text("Camera Access Required", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
     Text(
-        "Allow Auri to use the camera, or open Auri Lab to grade photos you already have.", color = Color.Gray, fontSize = 12.5.sp,
+        if (BuildConfig.COLLECTOR) "Auri Collect records frames for training Auri's noise reduction. They stay on this phone until you send them."
+        else "Allow Auri to use the camera, or open Auri Lab to grade photos you already have.", color = Color.Gray, fontSize = 12.5.sp,
         textAlign = TextAlign.Center, lineHeight = 17.sp
     )
     com.auri.camera.ui.common.Pill("Allow Camera", true, onColor = Color.White, size = 13.sp, horizontal = 18.dp, vertical = 9.dp, onClick = onAsk)
-    com.auri.camera.ui.common.Pill("Open Auri Lab", false, size = 13.sp, horizontal = 18.dp, vertical = 9.dp, onClick = onLab)
+    if (!BuildConfig.COLLECTOR) com.auri.camera.ui.common.Pill("Open Auri Lab", false, size = 13.sp, horizontal = 18.dp, vertical = 9.dp, onClick = onLab)
 }
 
 /** The first of two exposures, or the long exposure so far. */

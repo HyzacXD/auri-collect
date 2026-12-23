@@ -36,7 +36,9 @@ data class Controls(
     /** Fires the flash; the viewfinder with this setting meters for it. */
     val flash: Boolean = false,
     /** Photos without the vendor's heavy HDR processing (Authentic Lighting). Its colours and contrast stay. */
-    val hdrOff: Boolean = false
+    val hdrOff: Boolean = false,
+    /** Holds the lens still for a phone on a tripod: stabilisation would let the picture drift. */
+    val oisOff: Boolean = false
 ) {
     fun apply(b: CaptureRequest.Builder, t: CameraTraits) {
         b[CaptureRequest.CONTROL_MODE] = CameraMetadata.CONTROL_MODE_AUTO
@@ -46,9 +48,8 @@ data class Controls(
         val awb = AWB.getOrNull(wbPreset)?.takeIf { it in t.awbModes } ?: CameraMetadata.CONTROL_AWB_MODE_AUTO
         b[CaptureRequest.CONTROL_AWB_MODE] = awb
         b[CaptureRequest.CONTROL_AWB_LOCK] = awbLock
-        if (CameraMetadata.LENS_OPTICAL_STABILIZATION_MODE_ON in t.oisModes) {
-            b[CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE] = CameraMetadata.LENS_OPTICAL_STABILIZATION_MODE_ON
-        }
+        val ois = if (oisOff) CameraMetadata.LENS_OPTICAL_STABILIZATION_MODE_OFF else CameraMetadata.LENS_OPTICAL_STABILIZATION_MODE_ON
+        if (ois in t.oisModes) b[CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE] = ois
     }
 
     private fun applyZoom(b: CaptureRequest.Builder, t: CameraTraits) {

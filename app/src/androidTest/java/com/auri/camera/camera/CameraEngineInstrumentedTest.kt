@@ -303,6 +303,29 @@ class CameraEngineInstrumentedTest {
     }
 
     @Test
+    fun trainingRecordingsTakeNoPhoto() {
+        useCamera(front = true)
+        settings.setCollectTraining(true)
+        val before = engine.lastPhoto.value
+        fun record(result: Regex) {
+            toasts.clear()
+            engine.triggerCapture(CaptureMode.NORMAL)
+            await("recording", 5_000, engine.capture) { it.isCapturing }
+            await("end of recording", 180_000, engine.capture) { !it.isCapturing }
+            Log.i(TAG, "[TEST] training: ${toast(result).value}, $toasts")
+        }
+        record(Regex("^(Scene saved|Something moved)"))
+        engine.nextTrainingKind()
+        record(Regex("^Hand shake saved"))
+        engine.nextTrainingKind()
+        // Nobody covers the emulator's lens
+        record(Regex("^Still too bright"))
+        engine.darkLimit = 2f
+        record(Regex("^Dark frames saved"))
+        assertTrue(engine.lastPhoto.value === before)
+    }
+
+    @Test
     fun nightOnBothCameras() {
         settings.setNightSeconds(3)
         onEachCamera { front ->

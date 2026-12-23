@@ -1,5 +1,6 @@
 package com.auri.camera.model
 
+import com.auri.camera.BuildConfig
 import com.auri.camera.update.UpdateChannel
 import android.content.Context
 import android.content.SharedPreferences
@@ -108,6 +109,10 @@ class AppSettings(
     private val _saveRawDng: MutableStateFlow<Boolean>
     val saveRawDng: StateFlow<Boolean> get() = _saveRawDng.asStateFlow()
 
+    private val _collectTraining: MutableStateFlow<Boolean>
+    /** The shutter of the normal mode records scenes for training the denoiser instead of photos. */
+    val collectTraining: StateFlow<Boolean> get() = _collectTraining.asStateFlow()
+
     private val _keepOriginal: MutableStateFlow<Boolean>
     val keepOriginal: StateFlow<Boolean> get() = _keepOriginal.asStateFlow()
 
@@ -142,7 +147,7 @@ class AppSettings(
     val auriLibraryCapGB: StateFlow<Double> get() = _auriLibraryCapGB.asStateFlow()
 
     init {
-        _hasCompletedIntro = MutableStateFlow(prefs.getBoolean(KEY_INTRO_DONE, false))
+        _hasCompletedIntro = MutableStateFlow(prefs.getBoolean(KEY_INTRO_DONE, BuildConfig.COLLECTOR))
 
         val initialBody = CaptureBody.fromRawValue(prefs.getString(KEY_CAM_BODY, null) ?: "x2d")
             ?: CaptureBody.PHOTO_43
@@ -212,8 +217,8 @@ class AppSettings(
             if (prefs.contains(KEY_NIGHT_SECS)) prefs.getInt(KEY_NIGHT_SECS, 5) else 5
         )
         // Whoever saw the old intro is not sent through the tour
-        _hasCompletedTour = MutableStateFlow(prefs.getBoolean(KEY_TOUR_DONE, prefs.getBoolean(KEY_INTRO_DONE, false)))
-        _checkForUpdates = MutableStateFlow(prefs.getBoolean(KEY_CHECK_UPDATES, true))
+        _hasCompletedTour = MutableStateFlow(prefs.getBoolean(KEY_TOUR_DONE, prefs.getBoolean(KEY_INTRO_DONE, BuildConfig.COLLECTOR)))
+        _checkForUpdates = MutableStateFlow(prefs.getBoolean(KEY_CHECK_UPDATES, !BuildConfig.COLLECTOR))
         _updateChannel = MutableStateFlow(UpdateChannel.entries.firstOrNull { it.name == prefs.getString(KEY_UPDATE_CHANNEL, null) } ?: UpdateChannel.MAIN)
         _updateNoticeSeen = MutableStateFlow(prefs.getBoolean(KEY_UPDATE_NOTICE, false))
         _useNpu = MutableStateFlow(prefs.getBoolean(KEY_USE_NPU, true))
@@ -229,6 +234,7 @@ class AppSettings(
         _showGrid = MutableStateFlow(prefs.getBoolean(KEY_SHOW_GRID, true))
         _showLevel = MutableStateFlow(prefs.getBoolean(KEY_SHOW_LEVEL, true))
         _saveRawDng = MutableStateFlow(prefs.getBoolean(KEY_SAVE_RAW, false))
+        _collectTraining = MutableStateFlow(prefs.getBoolean(KEY_COLLECT_TRAINING, BuildConfig.COLLECTOR))
         _keepOriginal = MutableStateFlow(prefs.getBoolean(KEY_KEEP_ORIG, false))
         _soundEnabled = MutableStateFlow(prefs.getBoolean(KEY_SND_ON, true))
         _focusSoundEnabled = MutableStateFlow(prefs.getBoolean(KEY_FOCUS_SND_ON, true))
@@ -398,6 +404,11 @@ fun setHasCompletedTour(value: Boolean) {
         prefs.edit().putBoolean(KEY_SAVE_RAW, value).apply()
     }
 
+    fun setCollectTraining(value: Boolean) {
+        _collectTraining.value = value
+        prefs.edit().putBoolean(KEY_COLLECT_TRAINING, value).apply()
+    }
+
     fun setKeepOriginal(value: Boolean) {
         _keepOriginal.value = value
         prefs.edit().putBoolean(KEY_KEEP_ORIG, value).apply()
@@ -526,6 +537,7 @@ fun setHasCompletedTour(value: Boolean) {
         const val KEY_SHOW_GRID = "show_grid"
         const val KEY_SHOW_LEVEL = "show_level"
         const val KEY_SAVE_RAW = "save_raw"
+        const val KEY_COLLECT_TRAINING = "collect_training"
         const val KEY_KEEP_ORIG = "keep_orig"
         const val KEY_SND_ON = "snd_on"
         const val KEY_FOCUS_SND_ON = "focus_snd_on"

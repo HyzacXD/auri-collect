@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.auri.camera.BuildConfig
 import com.auri.camera.model.XPanTheme
 import com.auri.camera.ui.common.tap
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -89,7 +90,7 @@ private fun Screen(vm: CameraViewModel) = BoxWithConstraints(Modifier.fillMaxSiz
     TourLeavesLookMenu(vm)
 
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.padding(top = top).height(52.dp), Alignment.BottomCenter) { CameraTopBar(vm, narrow = full < 380.dp) }
+        Box(Modifier.padding(top = top).height(52.dp), Alignment.BottomCenter) { if (!BuildConfig.COLLECTOR) CameraTopBar(vm, narrow = full < 380.dp) }
         Box(Modifier.fillMaxWidth().height(stage), Alignment.Center) {
             Viewfinder(vm, w.dp, h.dp, ask)
             // Above the viewfinder where there is room, else inside it, never across its edge

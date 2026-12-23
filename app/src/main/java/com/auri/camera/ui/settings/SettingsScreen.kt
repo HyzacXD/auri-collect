@@ -183,6 +183,10 @@ fun SettingsScreen(
                 }
                 Line(Modifier.tap(onClick = onReplayIntro)) { Text("Replay Intro & Tour", color = XPanTheme.orange, fontSize = 14.sp) }
                 Line(Modifier.tap(onClick = onReport)) { Text("Report a Problem", color = XPanTheme.orange, fontSize = 14.sp) }
+                Toggle(
+                    "Collect Training Scenes", settings.collectTraining, settings::setCollectTraining,
+                    detail = "In Photo mode, the shutter records frames for training Auri's denoiser instead of a photo. Files stay on the phone, in Download/Auri Training."
+                )
                 Line(Modifier.tap(onClick = onTestFullRes)) {
                     Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
                         Text("Test Full Resolution", color = XPanTheme.orange, fontSize = 14.sp)

@@ -83,6 +83,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.auri.camera.BuildConfig
 import com.auri.camera.model.CaptureBody
 import com.auri.camera.model.CaptureMode
 import com.auri.camera.model.LongExposureMode
@@ -108,7 +109,7 @@ internal fun Dock(vm: CameraViewModel, width: Dp, bottom: Dp, modifier: Modifier
     Row(Modifier.height(54.dp).padding(horizontal = 6.dp), Arrangement.spacedBy(8.dp), Alignment.Bottom) {
         val menu = ScreenRules.isHq(vm.mode) || vm.mode == CaptureMode.LONG_EXP
         val body by vm.settings.body.collectAsStateWithLifecycle()
-        val aperture = !menu && ScreenRules.isStandard(vm.mode) && !body.isXPan
+        val aperture = !BuildConfig.COLLECTOR && !menu && ScreenRules.isStandard(vm.mode) && !body.isXPan
         LensBar(vm, room - 12.dp - if (menu) 116.dp else if (aperture) 92.dp else 0.dp)
         Box(Modifier.alpha(if (vm.dialOpen) 0.01f else if (menu && capturing) 0.45f else 1f)) {
             val enabled = !vm.dialOpen && !capturing
@@ -118,11 +119,11 @@ internal fun Dock(vm: CameraViewModel, width: Dp, bottom: Dp, modifier: Modifier
         }
     }
     Row(Modifier.fillMaxWidth().height(88.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f), Alignment.Center) { Album(vm, capturing) }
+        Box(Modifier.weight(1f), Alignment.Center) { if (!BuildConfig.COLLECTOR) Album(vm, capturing) }
         if (vm.timerOn) TimerLever(vm) else Shutter(vm, capturing)
-        Box(Modifier.weight(1f), Alignment.Center) { LookButton(vm) }
+        Box(Modifier.weight(1f), Alignment.Center) { if (!BuildConfig.COLLECTOR) LookButton(vm) }
     }
-    Tabs(vm, room)
+    if (!BuildConfig.COLLECTOR) Tabs(vm, room)
 }
 
 @Composable
