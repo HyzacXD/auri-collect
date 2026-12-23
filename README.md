@@ -1,62 +1,54 @@
-<h1 align="center">Auri for Android</h1>
+<h1 align="center">Auri Collect</h1>
 
 <p align="center">
-  A camera and photo lab with Leica, Hasselblad, XPan and film looks. The Android version of <a href="https://github.com/HyzacXD/xpan-leica-ios">Auri for iPhone</a>.<br>
-  Android 10 or later · OpenGL ES 3.1 · goes online only for updates
+  Records the same scene noisy and clean, to teach <a href="https://github.com/HyzacXD/auri-android">Auri</a> better noise reduction.<br>
+  Android 10 or later · needs a camera with RAW · cannot go online
 </p>
 
-## Features
+<p align="center"><b><a href="https://github.com/HyzacXD/auri-collect/releases/latest">Download the app</a></b></p>
 
-- **Formats:** XPan 65:24, 4:3, 3:2, 16:9 and 1:1.
-- **HQ, HQ RAW and Ultra Pixel:** several frames merged for more detail. Ultra Pixel merges RAW frames into a photo of twice the width and height where the lens offers RAW.
-- **Night:** a merged stack, cleaned by a neural network on the NPU, the GPU or the processor, whichever works on the phone.
-- **Long Exposure and Double Exposure:** neon trails, silky water, light painting, star trails and more.
-- **Virtual Aperture:** an ƒ-stop ruler with 15 bokeh styles and sunstars.
-- **Light:** Authentic Lighting keeps natural light and shadow; Ultra HDR lets highlights glow on HDR screens (Android 14 or later).
-- **RAW:** Process Zero, HQ RAW, or RAW HDR+ for every photo (Settings → Advanced), with an optional DNG.
-- **Auri Library:** every shot keeps an ungraded master, so its look, light, aperture, crop and frame can be changed at any time.
-- **253 looks and 24 frames**, your own `.cube` files, and recipes.
-- **Ways in:** launcher shortcuts for four modes, a Quick Settings tile, and the system's camera shortcut, over the lock screen too.
+Prop up your phone, tap once, wait. Even ten scenes are useful, and so is every different phone. Android asks once whether your browser may install apps.
 
-What a phone can do depends on what its maker lets other apps use: RAW, manual exposure, single lenses and the full sensor resolution may be missing.
-Settings → System → "Camera & Iro Capabilities" shows what Auri found.
+## Three kinds of recording
 
-## Going online
+Tap the label at the top of the picture to switch.
 
-Auri reads one public file from this repository, [`update.json`](update.json), when it opens, and says so if there is a newer version. It sends nothing about you, your phone or your photos; as with any download, GitHub sees the IP address. Settings → System → "Check for Updates" turns it off. "Update Channel" is Main unless you change it, which means finished versions only; Dev also offers betas and alphas. If you open the page of a new version, Auri reads its release notes from GitHub, and it downloads and installs the version only when you tap the button. Android asks you to allow that once; you can also download it from the release page yourself. Nothing else in the app uses the network, and the usage statistics that ML Kit would send are taken out.
-
-If Auri crashes, it offers a report the next time it opens. The report stays on the phone unless you share it or open it as a GitHub issue.
-
-## Neural processors
-
-Night AI and the depth behind Virtual Aperture can run on the phone's NPU. Auri tries it once in a separate process and only uses it if the results are right and faster.
-
-| Way | Chips | What runs there |
+| | How many | What to do |
 | :--- | :--- | :--- |
-| LiteRT with MediaTek's library | Dimensity, where LiteRT supports the chip | Night AI and depth |
-| LiteRT with Qualcomm's library | Snapdragon, in the `-snapdragon` download (built with `-Pauri.snapdragon`): it adds Qualcomm's own runtime (about 70 MB, [Qualcomm's licence](https://softwarecenter.qualcomm.com/api/download/software/licenses/ai_model_hub/v1/LICENSE.pdf)) | Night AI and depth |
-| Android's NNAPI | Any phone whose maker installed a driver for it, such as Exynos or Snapdragon | Night AI |
+| **Tripod scene** | 10–20 | Put the phone on a tripod or lean it on something solid. Use the lens buttons, not pinch zoom. Tap the shutter, let go at once, and wait for "Saving, you can move the phone". |
+| **Handheld** | 10 | Hold the phone as you always do, tap, and keep aiming until it says it's saving. This records how a hand shakes. |
+| **Lens covered** | 1 for each lens you used | Lay the phone camera down on a table in a dark room, tap, and wait a few seconds. This records the sensor's own noise. |
 
-The first way that passes is used. Where none does, the GPU and the processor do the work. Settings → Advanced → "Use Neural Chip (NPU)" turns the NPU off, for phones where it is weak.
+## What to shoot
 
-Confirmed on a real phone so far: Night AI and depth on a Dimensity 9500. Snapdragon, Exynos and depth on the GPU are untested.
+**Good:** rooms in the evening with normal lamps on, plus a few in brighter light · fabric, carpet, wood grain, book spines, food packaging, plants · dark corners and black objects · a new place or subject each time.
 
-## Build
+**Leave out:** anything that moves (people, pets, fans, curtains, leaves in the wind) · TVs and other screens, which flicker · faces, letters, documents, anything private · lamps shining straight into the lens.
 
-You need JDK 17 and the Android SDK (platform 35).
+## If the app says…
 
-```bash
-source scripts/env.sh
-gradle :app:assembleRelease -Pauri.phoneOnly   # app/build/outputs/apk/release
-gradle :app:testDebugUnitTest
-emu_test <class>                   # instrumented tests of one class, only ever on emulator-5554
-scripts/test_all.sh                # all of them on fresh emulators, about an hour
-scripts/blur_bench.py              # Virtual Aperture's shaders on the computer, in seconds
+- **Something moved or the light changed:** the file is saved, but record the scene again.
+- **The phone moves. Put it on something steady:** nothing was recorded. Find firmer support and don't touch the phone after tapping.
+- **This lens or zoom gives no RAW:** tap another lens button. If every lens says so, this phone can't take part.
+- **Still too bright: cover the lens completely:** try a darker room, or lay a cloth over the phone.
+
+## Sending the files
+
+They are in `Download/Auri Training`, roughly 100 MB for each scene. Keep at least 2 GB free while recording. Send the folder by cloud drive or USB cable to the person who asked you, then delete it. **Please don't attach recordings to issues here: everyone could see them.**
+
+## Privacy
+
+The app has no internet permission, so it cannot upload anything. The files contain pieces of what the camera saw, the phone model, the time and the camera settings, but no location and no name. The pictures are used to train Auri's noise reduction.
+
+## For developers
+
+This is Auri's own code with one build switch. Everything about recording is in [`training/`](app/src/main/java/com/auri/camera/training).
+
+```
+./gradlew :app:assembleRelease -Pauri.collector -Pauri.phoneOnly
+python3 scripts/training_scene.py --preview "Auri Training"    # checks recordings, needs numpy and Pillow
 ```
 
-Without the `auri.release*` Gradle properties (`StoreFile`, `StorePassword`, `KeyAlias`, `KeyPassword`) the release is signed with the debug key.
+A scene holds 8 clean frames at low ISO before and 8 after a burst of 12 noisy ones, plus up to 8 at higher ISO, all with the same amount of light. Of these it keeps four pieces of 1024 × 1024 pixels: the most detailed, the darkest and the plainest. The approach follows [DRIFT](https://arxiv.org/html/2604.03402v1) and [learning noise from dark frames](https://arxiv.org/abs/2310.09126v3).
 
-| Document | About |
-| :--- | :--- |
-| [docs/DEVIATIONS.md](docs/DEVIATIONS.md) | Where Android differs from iOS, and why |
-| [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) | Third-party licences |
+Third-party parts: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
